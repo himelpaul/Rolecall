@@ -95,3 +95,19 @@ The system automatically populates these users upon first startup:
 | **Borun**  | Viewer  | View Only        |
 | **Dip**    | Support | View Only        |
 | **Nayeem** | Manager | View Only        |
+
+---
+
+## 🧠 Assumptions & Design Decisions
+
+1. **Idempotent Seeding:** The backend automatically seeds the database with the required roles and users on startup if they don't already exist. This prevents errors on multiple restarts.
+2. **Single WebSocket Connection:** To prevent memory leaks and redundant calls, the system enforces one active WebSocket connection per user. If a user switches accounts in the UI, the previous connection safely disconnects.
+3. **User Impersonation:** As per requirements, there is no formal authentication. A simple dropdown at the top navigation acts as an impersonation gateway to switch roles cleanly.
+4. **Scalable Recipient Pattern:** Sending a notification creates individual references in a `notification_recipients` join table. This allows users to mark their own notifications as read/unread without affecting others.
+
+---
+
+## 🎥 Demonstration
+
+- **Screen Recording / Deployed Link:** [Insert your video or deployed link here]
+  _(Note: Please record a short video of your local environment demonstrating the real-time websocket feature and replace this text with your Google Drive / Loom / YouTube video link before submitting!)_
