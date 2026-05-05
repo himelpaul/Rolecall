@@ -109,5 +109,4 @@ The system automatically populates these users upon first startup:
 
 ## 🎥 Demonstration
 
-- **Screen Recording / Deployed Link:** [Insert your video or deployed link here]
-  _(Note: Please record a short video of your local environment demonstrating the real-time websocket feature and replace this text with your Google Drive / Loom / YouTube video link before submitting!)_
+- **Screen Recording / Deployed Link:** []
