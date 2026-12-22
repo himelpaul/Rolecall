@@ -1,112 +1,105 @@
-# 🚀 Rolecall — Role-Based Notification System
+# Rolecall
 
-A modern, full-stack, real-time notification system designed with an elegant, Apple-like user interface. Admins can broadcast notifications instantly to specific user roles via WebSockets.
+Send a notice to the roles that need it, and see who has read it.
 
----
+An admin writes a notice and picks who gets a copy: everyone, or only some roles. It appears on those people's screens straight away. When someone marks it as read, their name is signed next to it on the admin's screen, also live.
 
-## ✨ Features
+![Himel, an admin, writing a notice for managers and editors](docs/admin.png)
 
-- **⚡ Real-Time WebSockets:** Notifications appear instantly without page reloads.
-- **👥 Role-Based Dispatching:** Target notifications precisely (e.g., to 'Managers' or 'Editors').
-- **🎨 Premium UI:** Crafted with React 19, Tailwind CSS v4, and smooth micro-animations.
-- **🔄 Instant User Switching:** Test the platform instantly without logging in.
+Each role has its own paper colour, like the copies of a multipart form. A manager's page is yellow, and so is the copy tucked under the admin's form when "Manager" is picked.
 
----
+![The inbox of Mahi, a manager](docs/manager.png)
 
-## 🛠 Tech Stack
+## What it does
 
-| Layer        | Technology                      |
-| :----------- | :------------------------------ |
-| **Frontend** | React 19, Vite, Tailwind CSS v4 |
-| **Backend**  | FastAPI (Python 3.10+), Uvicorn |
-| **Database** | PostgreSQL                      |
-| **ORM**      | SQLAlchemy 2.x                  |
+- Sends to everyone or to any mix of roles
+- Delivers over WebSockets, to every tab a person has open
+- Reconnects when the connection drops, and loads whatever was missed
+- Keeps a read time per person, and shows admins who has and hasn't read each notice
+- Lets people search their inbox, show only unread notices, and mark them read or unread
+- Checks roles on the server: only admins can send or see who has read a notice, and people can only change their own copies
 
----
+## Built with
 
-## 🚀 Quick Start Guide
+| Part | Tools |
+| :-- | :-- |
+| Interface | React 19, Vite, Tailwind CSS 3 |
+| API | FastAPI, SQLAlchemy 2, WebSockets |
+| Database | PostgreSQL |
 
-### 1️⃣ Database Setup (PostgreSQL)
+## Run it
 
-This project strictly uses **PostgreSQL**. Since you have it installed on your device, follow these simple steps:
+You need Python 3.10 or newer, Node 20.19 or newer, and PostgreSQL.
 
-1. Open `pgAdmin` or your terminal (`psql -U postgres`).
-2. Create a new database:
-   ```sql
-   CREATE DATABASE notifications_db;
-   ```
-3. Open the `backend/.env` file and update it with your actual PostgreSQL password. For example, if your password is `admin123`:
-   ```env
-   DATABASE_URL=postgresql://postgres:admin123@localhost:5432/notifications_db
-   ```
-
-### 2️⃣ Backend Setup
-
-Open a terminal and run the following commands:
+**1. Make a database**
 
 ```bash
-cd Rolecall/backend
+psql -U postgres -c "CREATE DATABASE rolecall;"
+```
 
-# Create and activate virtual environment
+**2. Start the API**
+
+```bash
+cd backend
 python -m venv venv
-venv\Scripts\activate
-
-# Install dependencies (includes psycopg2-binary for Postgres)
+source venv/bin/activate      # Windows: venv\Scripts\activate
 pip install -r requirements.txt
+cp .env.example .env          # Windows: copy .env.example .env
+```
 
-# Start the server (It will automatically seed the database!)
+Put your PostgreSQL password in `.env`, then:
+
+```bash
 uvicorn main:app --reload
 ```
 
-\*Backend runs on: **http://localhost:8000\***  
-\*API Docs available at: **http://localhost:8000/docs\***
+The first start creates the tables, six people and three sample notices. The API runs on http://localhost:8000, with its docs at http://localhost:8000/docs.
 
-### 3️⃣ Frontend Setup
-
-Open a **second terminal** and run:
+**3. Start the interface**, in a second terminal
 
 ```bash
-cd Rolecall/frontend
+cd frontend
 npm install
 npm run dev
 ```
 
-\*Frontend runs on: **http://localhost:5173\***
+Open http://localhost:5173.
 
----
+To run everything from one server instead, use `npm run build` in `frontend`, then restart the API. It serves the built interface at http://localhost:8000.
 
-## 🎮 How to Use
+## Try it
 
-1. **Switch to Himel:** Click the top-right profile dropdown and select **Himel (Admin)**.
-2. **Send a Notification:** The Admin Panel will appear. Write a message and select target roles.
-3. **See the Magic:** Open a new browser tab, switch to another user (e.g., **Mahi (Manager)**), and watch the notification slide in instantly!
+1. Open the app. You start as Himel, the admin.
+2. Open Mahi's tab in a second window (Ctrl or Cmd and click), and put the two side by side.
+3. As Himel, send a notice to managers. It shows up for Mahi, and for Nayeem, the other manager, but not for Arun.
+4. As Mahi, mark it as read, and watch the signature appear for Himel.
 
----
+| Person | Role |
+| :-- | :-- |
+| Himel | Admin |
+| Mahi, Nayeem | Manager |
+| Arun | Editor |
+| Borun | Viewer |
+| Dip | Support |
 
-## 🏗 Pre-Seeded Users
+## Tests
 
-The system automatically populates these users upon first startup:
+```bash
+cd backend
+pip install -r requirements-dev.txt
+pytest
+```
 
-| Name       | Role    | Access           |
-| :--------- | :------ | :--------------- |
-| **Himel**  | Admin   | Full Admin Panel |
-| **Mahi**   | Manager | View Only        |
-| **Arun**   | Editor  | View Only        |
-| **Borun**  | Viewer  | View Only        |
-| **Dip**    | Support | View Only        |
-| **Nayeem** | Manager | View Only        |
+They use a temporary SQLite file. To run them on PostgreSQL, set `TEST_DATABASE_URL` to an empty database. Its tables are dropped on every run.
 
----
+## How it works
 
-## 🧠 Assumptions & Design Decisions
+- **One notice, many copies.** A notice is stored once, and each person it reaches gets a row in `notification_recipients` with their own read time. Reading yours never changes anyone else's.
+- **Who gets it is fixed when it is sent.** Someone who joins a role later does not receive its old notices.
+- **Saved first, then pushed.** The WebSocket only speeds things up. If a push is lost, the notice is still in the inbox.
+- **Several tabs per person.** Open sockets are kept in a set per person, so closing one tab doesn't cut off the others.
 
-1. **Idempotent Seeding:** The backend automatically seeds the database with the required roles and users on startup if they don't already exist. This prevents errors on multiple restarts.
-2. **Single WebSocket Connection:** To prevent memory leaks and redundant calls, the system enforces one active WebSocket connection per user. If a user switches accounts in the UI, the previous connection safely disconnects.
-3. **User Impersonation:** As per requirements, there is no formal authentication. A simple dropdown at the top navigation acts as an impersonation gateway to switch roles cleanly.
-4. **Scalable Recipient Pattern:** Sending a notification creates individual references in a `notification_recipients` join table. This allows users to mark their own notifications as read/unread without affecting others.
+## Limits
 
----
-
-## 🎥 Demonstration
-
-- **Screen Recording / Deployed Link:** []
+- **There is no login.** The tabs at the top switch between sample people, and the browser tells the API who it is acting as. The role checks are real, but anyone can claim to be anyone. A real deployment needs sign-in first.
+- **One API process.** Open sockets live in memory. Running several processes would need something like Redis to pass events between them.
