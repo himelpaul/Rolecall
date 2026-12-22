@@ -2,6 +2,10 @@
 
 Send a notice to the roles that need it, and see who has read it.
 
+**Live demo: https://himelpaul.github.io/Rolecall/**
+
+The demo is the interface on GitHub Pages, which can't run a server. A small stand-in for the API ([`demo.js`](frontend/src/lib/demo.js)) keeps the notices in your own browser and passes them live between its tabs. The full version in this repo runs on FastAPI, PostgreSQL and WebSockets, and works across devices.
+
 An admin writes a notice and picks who gets a copy: everyone, or only some roles. It appears on those people's screens straight away. When someone marks it as read, their name is signed next to it on the admin's screen, also live.
 
 ![Himel, an admin, writing a notice for managers and editors](docs/admin.png)
@@ -98,6 +102,17 @@ They use a temporary SQLite file. To run them on PostgreSQL, set `TEST_DATABASE_
 - **Who gets it is fixed when it is sent.** Someone who joins a role later does not receive its old notices.
 - **Saved first, then pushed.** The WebSocket only speeds things up. If a push is lost, the notice is still in the inbox.
 - **Several tabs per person.** Open sockets are kept in a set per person, so closing one tab doesn't cut off the others.
+
+## Update the live demo
+
+The demo is the `gh-pages` branch, which holds only the built files.
+
+```bash
+cd frontend
+npm run build:demo
+```
+
+This builds the interface with `demo.js` in place of the server, into `frontend/dist-demo`. Put those files on the `gh-pages` branch to publish them.
 
 ## Limits
 

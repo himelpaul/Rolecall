@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import * as api from './lib/api'
+import api, { IS_DEMO } from './lib/api'
 import { useLive } from './lib/useLive'
 import Compose from './components/Compose'
 import Inbox from './components/Inbox'
@@ -62,6 +62,15 @@ export default function App() {
           failed && <ServerDown onRetry={loadPeople} />
         )}
       </main>
+
+      {IS_DEMO && (
+        <footer className="mx-auto flex max-w-[1140px] flex-wrap items-center gap-x-4 gap-y-2 px-4 pb-10 text-sm text-ink-2 sm:px-6">
+          <p>This is a demo. What you send stays in this browser.</p>
+          <button type="button" className="pill" onClick={api.startOver}>
+            Start over
+          </button>
+        </footer>
+      )}
     </>
   )
 }

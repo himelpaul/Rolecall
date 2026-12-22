@@ -1,7 +1,9 @@
 import { useEffect, useEffectEvent, useState } from 'react'
+import api, { IS_DEMO } from './api'
 
 /**
- * Keeps one WebSocket open for a person and reconnects when it drops.
+ * Keeps one WebSocket open for a person and reconnects when it drops. In the
+ * live demo there is no server, so it listens to this browser's other tabs.
  *
  * onEvent gets each message. onReconnect runs after a gap, so the caller can
  * reload whatever was missed. Returns false while the connection is down.
@@ -13,6 +15,8 @@ export function useLive(userId, onEvent, onReconnect) {
 
   useEffect(() => {
     if (!userId) return
+    if (IS_DEMO) return api.listen(handleEvent)
+
     let socket
     let timer
     let failures = 0
