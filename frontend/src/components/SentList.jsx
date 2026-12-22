@@ -1,0 +1,56 @@
+import { audience } from '../lib/roles'
+import { ago, exact, justSent, useNow } from '../lib/time'
+
+/** Sent notices. Each person signs next to their name when they read it. */
+export default function SentList({ items }) {
+  const now = useNow()
+
+  if (items.length === 0) {
+    return <p className="py-10 text-lg">Nothing sent yet. Your first notice will show up here.</p>
+  }
+
+  return (
+    <ul className="space-y-4">
+      {items.map((item) => {
+        const read = item.recipients.filter((copy) => copy.read_at).length
+        return (
+          <li key={item.id} className={`${justSent(item, now) ? 'arrive' : ''} bg-white p-5`}>
+            <div className="flex items-baseline justify-between gap-4">
+              <h3 className="text-lg font-bold leading-snug [overflow-wrap:anywhere]">{item.title}</h3>
+              <p className="shrink-0 font-semibold">
+                {read} of {item.recipients.length} read
+              </p>
+            </div>
+            <p className="text-ink-soft">
+              To {audience(item)},{' '}
+              <time dateTime={item.created_at} title={exact(item.created_at)}>
+                {ago(item.created_at, now)}
+              </time>
+            </p>
+            <ul className="mt-3 grid grid-cols-2 gap-x-6 sm:grid-cols-3">
+              {item.recipients.map(({ user, read_at }) => (
+                <li
+                  key={user.id}
+                  title={read_at ? `Read ${exact(read_at)}` : 'Not read yet'}
+                  className="flex h-10 items-end justify-between gap-2 border-b border-ink/40 pb-1"
+                >
+                  <span className="leading-none">{user.name}</span>
+                  {read_at ? (
+                    <>
+                      <span aria-hidden="true" className="signature font-pen text-[1.7rem] leading-[0.7]">
+                        {user.name}
+                      </span>
+                      <span className="sr-only">has read it</span>
+                    </>
+                  ) : (
+                    <span className="sr-only">has not read it</span>
+                  )}
+                </li>
+              ))}
+            </ul>
+          </li>
+        )
+      })}
+    </ul>
+  )
+}

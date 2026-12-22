@@ -1,104 +1,207 @@
-import { useEffect, useState, useCallback, useRef } from "react";
-import { fetchUsers, fetchRoles, fetchNotifications } from "./api/api";
-import { useWebSocket } from "./hooks/useWebSocket";
-import Header from "./components/Header";
-import AdminPanel from "./components/AdminPanel";
-import NotificationFeed from "./components/NotificationFeed";
+import { useCallback, useEffect, useState } from 'react'
+import * as api from './lib/api'
+import { paper } from './lib/roles'
+import { useLive } from './lib/useLive'
+import Compose from './components/Compose'
+import Inbox from './components/Inbox'
+import PersonTabs from './components/PersonTabs'
+import SentList from './components/SentList'
+
+const idFromUrl = () => Number(new URLSearchParams(location.search).get('as'))
 
 export default function App() {
-  const [users, setUsers] = useState([]);
-  const [roles, setRoles] = useState([]);
-  const [selectedUser, setSelectedUser] = useState(null);
-  const [notifications, setNotifications] = useState([]);
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState(null);
+  const [users, setUsers] = useState([])
+  const [roles, setRoles] = useState([])
+  const [currentId, setCurrentId] = useState(idFromUrl)
+  const [failed, setFailed] = useState(false)
 
-  const feedRef = useRef(null);
-  const { latestMessage } = useWebSocket(selectedUser?.id);
-
-  useEffect(() => {
-    if (!latestMessage) return;
-    setNotifications((prev) => {
-      if (prev.some((n) => n.recipient_id === latestMessage.recipient_id)) return prev;
-      return [latestMessage, ...prev];
-    });
-  }, [latestMessage]);
+  const loadPeople = useCallback(async () => {
+    try {
+      const [people, allRoles] = await Promise.all([api.getUsers(), api.getRoles()])
+      setUsers(people)
+      setRoles(allRoles)
+      setFailed(false)
+    } catch {
+      setFailed(true)
+    }
+  }, [])
 
   useEffect(() => {
-    (async () => {
-      try {
-        const [u, r] = await Promise.all([fetchUsers(), fetchRoles()]);
-        setUsers(u);
-        setRoles(r);
-        if (u.length > 0) setSelectedUser(u[0]);
-      } catch {
-        setError("Cannot reach backend. Please ensure the FastAPI server is running.");
-      }
-    })();
-  }, []);
+    loadPeople()
+  }, [loadPeople])
 
   useEffect(() => {
-    if (!selectedUser) return;
-    setLoading(true);
-    setError(null);
-    fetchNotifications(selectedUser.id)
-      .then(setNotifications)
-      .catch(() => setError("Failed to load notifications."))
-      .finally(() => setLoading(false));
-  }, [selectedUser]);
+    const onBack = () => setCurrentId(idFromUrl())
+    addEventListener('popstate', onBack)
+    return () => removeEventListener('popstate', onBack)
+  }, [])
 
-  const handleUpdate = useCallback((recipientId, isRead) => {
-    setNotifications((prev) =>
-      prev.map((n) => (n.recipient_id === recipientId ? { ...n, is_read: isRead } : n))
-    );
-  }, []);
+  const current = users.find((user) => user.id === currentId) ?? users[0]
 
-  const handleNotificationSent = useCallback(() => {
-    if (!selectedUser) return;
-    fetchNotifications(selectedUser.id).then(setNotifications).catch(() => {});
-  }, [selectedUser]);
+  useEffect(() => {
+    if (current) document.title = `${current.unread ? `(${current.unread}) ` : ''}${current.name} - Rolecall`
+  }, [current])
 
-  const unreadCount = notifications.filter((n) => !n.is_read).length;
-  const isAdmin = selectedUser?.role?.name === "Admin";
+  function pick(user) {
+    history.pushState(null, '', `?as=${user.id}`)
+    setCurrentId(user.id)
+  }
 
   return (
-    <div className="min-h-screen bg-[#f2f2f7]">
-      <Header
-        users={users}
-        selectedUser={selectedUser}
-        onSelect={setSelectedUser}
-        unreadCount={unreadCount}
-        notifications={notifications}
-        onUpdate={handleUpdate}
-        feedRef={feedRef}
-      />
+    <div className="flex min-h-screen flex-col">
+      <header className="mx-auto w-full max-w-6xl px-4 pt-5 sm:px-8 sm:pt-7">
+        <div className="mb-5 flex flex-wrap items-center justify-between gap-x-6 gap-y-1 sm:mb-7">
+          <h1 className="flex items-center gap-2.5 text-3xl font-bold tracking-tight">
+            <img src="/favicon.svg" alt="" className="h-9 w-9" />
+            Rolecall
+          </h1>
+          {current && <p>Pick a person to see what they see.</p>}
+        </div>
+        {current && <PersonTabs users={users} current={current} onPick={pick} />}
+      </header>
 
-      <main className="max-w-3xl mx-auto w-full px-4 sm:px-6 py-8 flex flex-col gap-6">
-        {error && (
-          <div className="flex items-center gap-3 p-4 rounded-2xl bg-red-50 border border-red-100 text-red-600 text-sm font-medium">
-            <svg viewBox="0 0 20 20" fill="currentColor" className="w-5 h-5 flex-shrink-0">
-              <path fillRule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zM8.28 7.22a.75.75 0 00-1.06 1.06L8.94 10l-1.72 1.72a.75.75 0 101.06 1.06L10 11.06l1.72 1.72a.75.75 0 101.06-1.06L11.06 10l1.72-1.72a.75.75 0 00-1.06-1.06L10 8.94 8.28 7.22z" clipRule="evenodd" />
-            </svg>
-            {error}
-          </div>
+      {current ? (
+        <Tray key={current.id} person={current} users={users} roles={roles} refreshPeople={loadPeople} />
+      ) : (
+        failed && <ServerDown onRetry={loadPeople} />
+      )}
+    </div>
+  )
+}
+
+/** Everything one person sees, on their role's colour. */
+function Tray({ person, users, roles, refreshPeople }) {
+  const isAdmin = person.role.name === 'Admin'
+  const [inbox, setInbox] = useState(null)
+  const [sent, setSent] = useState(isAdmin ? null : [])
+  const [view, setView] = useState(isAdmin ? 'sent' : 'inbox')
+  const [problem, setProblem] = useState('')
+
+  const load = useCallback(async () => {
+    try {
+      const [mine, all] = await Promise.all([
+        api.getInbox(person.id),
+        isAdmin ? api.getSent(person.id) : [],
+      ])
+      setInbox(mine)
+      setSent(all)
+      setProblem('')
+    } catch {
+      setProblem('Could not load notices. Check that the server is running, then reload the page.')
+    }
+  }, [person.id, isAdmin])
+
+  useEffect(() => {
+    load()
+  }, [load])
+
+  const refresh = () => {
+    load()
+    refreshPeople()
+  }
+
+  const connected = useLive(
+    person.id,
+    (event) => {
+      if (event.type === 'notification') setInbox((items) => withNew(items, event.data))
+      if (event.type === 'sent') setSent((items) => withNew(items, event.data))
+      if (event.type === 'reads') load()
+      refreshPeople()
+    },
+    refresh,
+  )
+
+  async function change(action) {
+    try {
+      await action()
+      refresh()
+    } catch {
+      setProblem('That change was not saved. Check that the server is running, then try again.')
+    }
+  }
+
+  async function send(notice) {
+    const created = await api.send(person.id, notice)
+    setSent((items) => withNew(items, created))
+    setView('sent')
+    refreshPeople()
+  }
+
+  const ready = inbox && sent
+  const unread = inbox?.filter((item) => !item.read_at).length ?? 0
+
+  const inboxList = ready && (
+    <Inbox
+      items={inbox}
+      onMark={(item) => change(() => api.markRead(person.id, item.id, !item.read_at))}
+      onMarkAll={() => change(() => api.markAllRead(person.id))}
+    />
+  )
+
+  return (
+    <main className={`${paper(person.role.name)} flex-1`}>
+      <div className="mx-auto max-w-6xl px-4 py-7 sm:px-8 sm:py-10">
+        {(problem || !connected) && (
+          <p role="alert" className="mb-6 border border-ink bg-white px-4 py-3 font-medium">
+            {problem || 'Connection lost. Reconnecting, and anything you missed will load then.'}
+          </p>
         )}
 
-        {isAdmin && <AdminPanel roles={roles} onSent={handleNotificationSent} />}
+        {isAdmin ? (
+          <div className="grid items-start gap-x-10 gap-y-4 lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)]">
+            <Compose roles={roles} users={users} onSend={send} />
+            <section>
+              <div className="mb-4 flex gap-6 text-2xl font-bold">
+                <ViewButton on={view === 'sent'} onClick={() => setView('sent')}>
+                  Sent notices
+                </ViewButton>
+                <ViewButton on={view === 'inbox'} onClick={() => setView('inbox')}>
+                  My inbox{unread > 0 && ` (${unread})`}
+                </ViewButton>
+              </div>
+              {view === 'sent' ? ready && <SentList items={sent} /> : inboxList}
+            </section>
+          </div>
+        ) : (
+          <section className="mx-auto max-w-3xl">
+            <h2 className="mb-4 text-2xl font-bold" aria-live="polite">
+              {ready && (unread ? `${unread} unread for ${person.name}` : `Nothing unread for ${person.name}`)}
+            </h2>
+            {inboxList}
+          </section>
+        )}
+      </div>
+    </main>
+  )
+}
 
-        <div ref={feedRef}>
-          {loading ? (
-            <div className="flex items-center justify-center py-20 text-gray-500">
-              <svg className="animate-spin -ml-1 mr-3 h-5 w-5 text-gray-400" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
-                <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
-                <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
-              </svg>
-              Loading notifications...
-            </div>
-          ) : (
-            <NotificationFeed notifications={notifications} onUpdate={handleUpdate} />
-          )}
-        </div>
-      </main>
-    </div>
-  );
+function ViewButton({ on, onClick, children }) {
+  return (
+    <button
+      type="button"
+      aria-pressed={on}
+      onClick={onClick}
+      className={`border-b-[3px] pb-0.5 ${on ? 'border-ink' : 'border-transparent text-ink-soft hover:text-ink'}`}
+    >
+      {children}
+    </button>
+  )
+}
+
+function ServerDown({ onRetry }) {
+  return (
+    <main className="mx-auto w-full max-w-6xl px-4 py-10 sm:px-8">
+      <h2 className="text-2xl font-bold">The server is not answering</h2>
+      <p className="mb-5 mt-2">Start the backend on port 8000, then try again.</p>
+      <button type="button" className="button" onClick={onRetry}>
+        Try again
+      </button>
+    </main>
+  )
+}
+
+/** Adds an item at the top unless it is already there. */
+function withNew(items, item) {
+  if (!items || items.some((other) => other.id === item.id)) return items
+  return [item, ...items]
 }
