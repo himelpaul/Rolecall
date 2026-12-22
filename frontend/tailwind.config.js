@@ -9,13 +9,14 @@ export default {
       },
       colors: {
         ink: { DEFAULT: '#1e2a5e', soft: '#48537f' },
-        // One paper colour per role, like the copies of a multipart form.
-        paper: {
-          grey: '#d3daea',
-          canary: '#ffdf6b',
-          pink: '#ffb8c8',
-          blue: '#a9d6f5',
-          green: '#b4e2a8',
+        line: '#dfe2ea',
+        // One small square of colour per role. Nothing else is coloured.
+        role: {
+          slate: '#8d97b5',
+          amber: '#f2b705',
+          pink: '#f27a9b',
+          blue: '#4aa8e0',
+          green: '#5cb85c',
         },
       },
     },

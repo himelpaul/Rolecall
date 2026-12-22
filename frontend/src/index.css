@@ -18,7 +18,7 @@
 
 @layer components {
   .button {
-    @apply rounded-sm bg-ink px-5 py-2.5 font-semibold text-white transition-colors hover:bg-[#33437f] disabled:cursor-default disabled:opacity-60;
+    @apply rounded bg-ink px-5 py-2.5 font-semibold text-white transition-colors hover:bg-[#33437f] disabled:cursor-default disabled:opacity-60;
   }
 
   .link {
@@ -26,23 +26,8 @@
   }
 
   .field {
-    @apply w-full rounded-sm border border-ink/40 bg-white px-3 py-2 focus:border-ink focus:outline focus:outline-1 focus:outline-ink;
+    @apply w-full rounded border border-ink/45 bg-white px-3 py-2 focus:border-ink focus:outline focus:outline-1 focus:outline-ink;
   }
-}
-
-/* A copy sliding out from under the form when its role is picked. */
-.copy {
-  transition: transform 260ms cubic-bezier(0.2, 0.8, 0.3, 1);
-}
-
-/* Sending: the copies leave one after another. */
-.sending .copy.picked {
-  transform: translate(60px, 0) !important;
-  opacity: 0;
-  transition:
-    transform 420ms cubic-bezier(0.5, 0, 0.8, 0.4),
-    opacity 420ms ease-in;
-  transition-delay: calc(var(--i) * 70ms);
 }
 
 @keyframes sign {

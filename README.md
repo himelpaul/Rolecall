@@ -6,7 +6,7 @@ An admin writes a notice and picks who gets a copy: everyone, or only some roles
 
 ![Himel, an admin, writing a notice for managers and editors](docs/admin.png)
 
-Each role has its own paper colour, like the copies of a multipart form. A manager's page is yellow, and so is the copy tucked under the admin's form when "Manager" is picked.
+Everyone else sees only their own inbox.
 
 ![The inbox of Mahi, a manager](docs/manager.png)
 
@@ -70,7 +70,7 @@ To run everything from one server instead, use `npm run build` in `frontend`, th
 ## Try it
 
 1. Open the app. You start as Himel, the admin.
-2. Open Mahi's tab in a second window (Ctrl or Cmd and click), and put the two side by side.
+2. Open Mahi's name, at the top, in a second window (Ctrl or Cmd and click), and put the two side by side.
 3. As Himel, send a notice to managers. It shows up for Mahi, and for Nayeem, the other manager, but not for Arun.
 4. As Mahi, mark it as read, and watch the signature appear for Himel.
 
@@ -101,5 +101,5 @@ They use a temporary SQLite file. To run them on PostgreSQL, set `TEST_DATABASE_
 
 ## Limits
 
-- **There is no login.** The tabs at the top switch between sample people, and the browser tells the API who it is acting as. The role checks are real, but anyone can claim to be anyone. A real deployment needs sign-in first.
+- **There is no login.** The names at the top switch between sample people, and the browser tells the API who it is acting as. The role checks are real, but anyone can claim to be anyone. A real deployment needs sign-in first.
 - **One API process.** Open sockets live in memory. Running several processes would need something like Redis to pass events between them.

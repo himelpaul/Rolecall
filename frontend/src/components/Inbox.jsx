@@ -50,21 +50,27 @@ export default function Inbox({ items, onMark, onMarkAll }) {
         </p>
       )}
 
-      <ul className="space-y-3">
+      <ul className="divide-y divide-line border-y border-line">
         {shown.map((item) => (
           <li
             key={item.id}
-            className={`${justSent(item, now) ? 'arrive' : ''} p-5 transition-colors duration-300 ${item.read_at ? 'bg-white/45' : 'bg-white'}`}
+            className={`${justSent(item, now) ? 'arrive' : ''} py-5 transition-colors duration-300 ${item.read_at ? 'text-ink-soft' : ''}`}
           >
-            <h3 className={`text-lg leading-snug [overflow-wrap:anywhere] ${item.read_at ? 'font-medium' : 'font-bold'}`}>
+            <h3
+              className={`text-lg leading-snug [overflow-wrap:anywhere] ${item.read_at ? 'font-medium' : 'font-bold'}`}
+            >
               {item.title}
-              {!item.read_at && <span className="sr-only"> (unread)</span>}
+              {!item.read_at && (
+                <span className="ml-2 inline-block h-2 w-2 rounded-full bg-ink align-middle">
+                  <span className="sr-only">Unread</span>
+                </span>
+              )}
             </h3>
             <p className="mt-1 max-w-[65ch] whitespace-pre-line leading-relaxed [overflow-wrap:anywhere]">
               {item.message}
             </p>
             <div className="mt-3 flex flex-wrap items-baseline justify-between gap-x-6 gap-y-2">
-              <p>
+              <p className="text-ink-soft">
                 From {item.sender} to {audience(item)},{' '}
                 <time dateTime={item.created_at} title={exact(item.created_at)}>
                   {ago(item.created_at, now)}

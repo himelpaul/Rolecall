@@ -1,10 +1,9 @@
 import { useCallback, useEffect, useState } from 'react'
 import * as api from './lib/api'
-import { paper } from './lib/roles'
 import { useLive } from './lib/useLive'
 import Compose from './components/Compose'
 import Inbox from './components/Inbox'
-import PersonTabs from './components/PersonTabs'
+import PersonNav from './components/PersonNav'
 import SentList from './components/SentList'
 
 const idFromUrl = () => Number(new URLSearchParams(location.search).get('as'))
@@ -48,16 +47,10 @@ export default function App() {
   }
 
   return (
-    <div className="flex min-h-screen flex-col">
-      <header className="mx-auto w-full max-w-6xl px-4 pt-5 sm:px-8 sm:pt-7">
-        <div className="mb-5 flex flex-wrap items-center justify-between gap-x-6 gap-y-1 sm:mb-7">
-          <h1 className="flex items-center gap-2.5 text-3xl font-bold tracking-tight">
-            <img src="/favicon.svg" alt="" className="h-9 w-9" />
-            Rolecall
-          </h1>
-          {current && <p>Pick a person to see what they see.</p>}
-        </div>
-        {current && <PersonTabs users={users} current={current} onPick={pick} />}
+    <div className="mx-auto max-w-5xl px-5 pb-20 sm:px-8">
+      <header className="mb-10 flex flex-wrap items-center justify-between gap-x-10 gap-y-3 border-b border-line py-5 sm:mb-14">
+        <h1 className="text-2xl font-bold tracking-tight">Rolecall</h1>
+        {current && <PersonNav users={users} current={current} onPick={pick} />}
       </header>
 
       {current ? (
@@ -69,7 +62,7 @@ export default function App() {
   )
 }
 
-/** Everything one person sees, on their role's colour. */
+/** Everything one person sees. */
 function Tray({ person, users, roles, refreshPeople }) {
   const isAdmin = person.role.name === 'Admin'
   const [inbox, setInbox] = useState(null)
@@ -79,10 +72,7 @@ function Tray({ person, users, roles, refreshPeople }) {
 
   const load = useCallback(async () => {
     try {
-      const [mine, all] = await Promise.all([
-        api.getInbox(person.id),
-        isAdmin ? api.getSent(person.id) : [],
-      ])
+      const [mine, all] = await Promise.all([api.getInbox(person.id), isAdmin ? api.getSent(person.id) : []])
       setInbox(mine)
       setSent(all)
       setProblem('')
@@ -139,38 +129,37 @@ function Tray({ person, users, roles, refreshPeople }) {
   )
 
   return (
-    <main className={`${paper(person.role.name)} flex-1`}>
-      <div className="mx-auto max-w-6xl px-4 py-7 sm:px-8 sm:py-10">
-        {(problem || !connected) && (
-          <p role="alert" className="mb-6 border border-ink bg-white px-4 py-3 font-medium">
-            {problem || 'Connection lost. Reconnecting, and anything you missed will load then.'}
-          </p>
-        )}
+    <main>
+      {(problem || !connected) && (
+        <p role="alert" className="mb-8 rounded border border-ink px-4 py-3">
+          {problem || 'Connection lost. Reconnecting, and anything you missed will load then.'}
+        </p>
+      )}
 
-        {isAdmin ? (
-          <div className="grid items-start gap-x-10 gap-y-4 lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)]">
-            <Compose roles={roles} users={users} onSend={send} />
-            <section>
-              <div className="mb-4 flex gap-6 text-2xl font-bold">
-                <ViewButton on={view === 'sent'} onClick={() => setView('sent')}>
-                  Sent notices
-                </ViewButton>
-                <ViewButton on={view === 'inbox'} onClick={() => setView('inbox')}>
-                  My inbox{unread > 0 && ` (${unread})`}
-                </ViewButton>
-              </div>
-              {view === 'sent' ? ready && <SentList items={sent} /> : inboxList}
-            </section>
-          </div>
-        ) : (
-          <section className="mx-auto max-w-3xl">
-            <h2 className="mb-4 text-2xl font-bold" aria-live="polite">
-              {ready && (unread ? `${unread} unread for ${person.name}` : `Nothing unread for ${person.name}`)}
-            </h2>
-            {inboxList}
+      {isAdmin ? (
+        <div className="grid items-start gap-x-16 gap-y-8 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+          <Compose roles={roles} users={users} onSend={send} />
+          <section>
+            <div className="mb-5 flex gap-6 text-xl">
+              <ViewButton on={view === 'sent'} onClick={() => setView('sent')}>
+                Sent
+              </ViewButton>
+              <ViewButton on={view === 'inbox'} onClick={() => setView('inbox')}>
+                Inbox{unread > 0 && ` (${unread})`}
+              </ViewButton>
+            </div>
+            {view === 'sent' ? ready && <SentList items={sent} /> : inboxList}
           </section>
-        )}
-      </div>
+        </div>
+      ) : (
+        <section className="max-w-2xl">
+          <h2 className="text-xl font-bold" aria-live="polite">
+            {ready && (unread ? `${unread} unread for ${person.name}` : `Nothing unread for ${person.name}`)}
+          </h2>
+          <p className="mb-5 text-ink-soft">{person.role.name}</p>
+          {inboxList}
+        </section>
+      )}
     </main>
   )
 }
@@ -181,7 +170,7 @@ function ViewButton({ on, onClick, children }) {
       type="button"
       aria-pressed={on}
       onClick={onClick}
-      className={`border-b-[3px] pb-0.5 ${on ? 'border-ink' : 'border-transparent text-ink-soft hover:text-ink'}`}
+      className={`${on ? 'font-bold' : 'text-ink-soft hover:text-ink'}`}
     >
       {children}
     </button>
@@ -190,8 +179,8 @@ function ViewButton({ on, onClick, children }) {
 
 function ServerDown({ onRetry }) {
   return (
-    <main className="mx-auto w-full max-w-6xl px-4 py-10 sm:px-8">
-      <h2 className="text-2xl font-bold">The server is not answering</h2>
+    <main>
+      <h2 className="text-xl font-bold">The server is not answering</h2>
       <p className="mb-5 mt-2">Start the backend on port 8000, then try again.</p>
       <button type="button" className="button" onClick={onRetry}>
         Try again

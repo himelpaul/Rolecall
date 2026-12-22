@@ -10,14 +10,14 @@ export default function SentList({ items }) {
   }
 
   return (
-    <ul className="space-y-4">
+    <ul className="divide-y divide-line border-y border-line">
       {items.map((item) => {
         const read = item.recipients.filter((copy) => copy.read_at).length
         return (
-          <li key={item.id} className={`${justSent(item, now) ? 'arrive' : ''} bg-white p-5`}>
+          <li key={item.id} className={`${justSent(item, now) ? 'arrive' : ''} py-5`}>
             <div className="flex items-baseline justify-between gap-4">
-              <h3 className="text-lg font-bold leading-snug [overflow-wrap:anywhere]">{item.title}</h3>
-              <p className="shrink-0 font-semibold">
+              <h3 className="text-lg font-semibold leading-snug [overflow-wrap:anywhere]">{item.title}</h3>
+              <p className="shrink-0">
                 {read} of {item.recipients.length} read
               </p>
             </div>
@@ -32,7 +32,7 @@ export default function SentList({ items }) {
                 <li
                   key={user.id}
                   title={read_at ? `Read ${exact(read_at)}` : 'Not read yet'}
-                  className="flex h-10 items-end justify-between gap-2 border-b border-ink/40 pb-1"
+                  className="flex h-10 items-end justify-between gap-2 border-b border-ink/25 pb-1"
                 >
                   <span className="leading-none">{user.name}</span>
                   {read_at ? (

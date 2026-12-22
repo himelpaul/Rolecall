@@ -1,13 +1,13 @@
 // Full class names, so Tailwind can find them.
-const PAPER = {
-  Admin: 'bg-paper-grey',
-  Manager: 'bg-paper-canary',
-  Editor: 'bg-paper-pink',
-  Viewer: 'bg-paper-blue',
-  Support: 'bg-paper-green',
+const COLOURS = {
+  Admin: 'bg-role-slate',
+  Manager: 'bg-role-amber',
+  Editor: 'bg-role-pink',
+  Viewer: 'bg-role-blue',
+  Support: 'bg-role-green',
 }
 
-export const paper = (roleName) => PAPER[roleName] ?? 'bg-paper-grey'
+export const colour = (roleName) => COLOURS[roleName] ?? 'bg-role-slate'
 
 /** "Managers", "Editors and Support", "everyone" */
 export function audience({ target, roles }) {
