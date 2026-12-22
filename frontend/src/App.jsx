@@ -47,18 +47,22 @@ export default function App() {
   }
 
   return (
-    <div className="mx-auto max-w-5xl px-5 pb-20 sm:px-8">
-      <header className="mb-10 flex flex-wrap items-center justify-between gap-x-10 gap-y-3 border-b border-line py-5 sm:mb-14">
-        <h1 className="text-2xl font-bold tracking-tight">Rolecall</h1>
+    <>
+      <header className="flex flex-wrap items-center justify-between gap-x-8 gap-y-3 border-b border-line bg-white px-4 py-4 sm:px-6">
+        <h1 className="text-[21px] font-extrabold">
+          Role<span className="text-accent">call</span>
+        </h1>
         {current && <PersonNav users={users} current={current} onPick={pick} />}
       </header>
 
-      {current ? (
-        <Tray key={current.id} person={current} users={users} roles={roles} refreshPeople={loadPeople} />
-      ) : (
-        failed && <ServerDown onRetry={loadPeople} />
-      )}
-    </div>
+      <main className="mx-auto max-w-[1140px] px-4 py-6 sm:px-6 sm:py-9">
+        {current ? (
+          <Tray key={current.id} person={current} users={users} roles={roles} refreshPeople={loadPeople} />
+        ) : (
+          failed && <ServerDown onRetry={loadPeople} />
+        )}
+      </main>
+    </>
   )
 }
 
@@ -129,18 +133,18 @@ function Tray({ person, users, roles, refreshPeople }) {
   )
 
   return (
-    <main>
+    <>
       {(problem || !connected) && (
-        <p role="alert" className="mb-8 rounded border border-ink px-4 py-3">
+        <p role="alert" className="mb-5 rounded-inner bg-alarm-soft px-4 py-3 text-alarm">
           {problem || 'Connection lost. Reconnecting, and anything you missed will load then.'}
         </p>
       )}
 
       {isAdmin ? (
-        <div className="grid items-start gap-x-16 gap-y-8 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+        <div className="grid items-start gap-[18px] lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] lg:gap-6">
           <Compose roles={roles} users={users} onSend={send} />
-          <section>
-            <div className="mb-5 flex gap-6 text-xl">
+          <section className="card">
+            <div className="mb-4 flex gap-2">
               <ViewButton on={view === 'sent'} onClick={() => setView('sent')}>
                 Sent
               </ViewButton>
@@ -152,26 +156,21 @@ function Tray({ person, users, roles, refreshPeople }) {
           </section>
         </div>
       ) : (
-        <section className="max-w-2xl">
-          <h2 className="text-xl font-bold" aria-live="polite">
+        <section className="card mx-auto max-w-3xl">
+          <h2 className="text-lg" aria-live="polite">
             {ready && (unread ? `${unread} unread for ${person.name}` : `Nothing unread for ${person.name}`)}
           </h2>
-          <p className="mb-5 text-ink-soft">{person.role.name}</p>
+          <p className="mb-5 text-sm text-muted">{person.role.name}</p>
           {inboxList}
         </section>
       )}
-    </main>
+    </>
   )
 }
 
 function ViewButton({ on, onClick, children }) {
   return (
-    <button
-      type="button"
-      aria-pressed={on}
-      onClick={onClick}
-      className={`${on ? 'font-bold' : 'text-ink-soft hover:text-ink'}`}
-    >
+    <button type="button" aria-pressed={on} onClick={onClick} className={`pill ${on ? 'pill-on' : ''}`}>
       {children}
     </button>
   )
@@ -179,13 +178,13 @@ function ViewButton({ on, onClick, children }) {
 
 function ServerDown({ onRetry }) {
   return (
-    <main>
-      <h2 className="text-xl font-bold">The server is not answering</h2>
-      <p className="mb-5 mt-2">Start the backend on port 8000, then try again.</p>
-      <button type="button" className="button" onClick={onRetry}>
+    <section className="card mx-auto max-w-xl">
+      <h2 className="text-lg">The server is not answering</h2>
+      <p className="mb-4 mt-1 text-muted">Start the backend on port 8000, then try again.</p>
+      <button type="button" className="pill" onClick={onRetry}>
         Try again
       </button>
-    </main>
+    </section>
   )
 }
 

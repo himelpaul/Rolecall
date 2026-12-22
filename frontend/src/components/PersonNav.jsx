@@ -1,5 +1,3 @@
-import RoleMark from './RoleMark'
-
 /** Real links, so a person can be opened in a second window. */
 export default function PersonNav({ users, current, onPick }) {
   function pick(event, user) {
@@ -9,7 +7,10 @@ export default function PersonNav({ users, current, onPick }) {
   }
 
   return (
-    <nav aria-label="View as" className="flex flex-wrap gap-x-5 gap-y-1">
+    <nav
+      aria-label="View as"
+      className="grid w-full grid-cols-3 rounded-2xl border border-line bg-paper p-[3px] sm:flex sm:w-auto sm:rounded-full"
+    >
       {users.map((user) => {
         const isCurrent = user.id === current.id
         return (
@@ -19,14 +20,13 @@ export default function PersonNav({ users, current, onPick }) {
             title={user.role.name}
             onClick={(event) => pick(event, user)}
             aria-current={isCurrent ? 'page' : undefined}
-            className={`flex items-center gap-1.5 border-b-2 py-1 transition-colors ${
-              isCurrent ? 'border-ink font-semibold' : 'border-transparent text-ink-soft hover:text-ink'
+            className={`flex items-center justify-center gap-1.5 rounded-[13px] px-3.5 py-1.5 text-sm font-semibold transition-colors sm:rounded-full ${
+              isCurrent ? 'bg-ink text-paper' : 'text-[#56625d] hover:text-ink'
             }`}
           >
-            <RoleMark role={user.role} />
             {user.name}
             {user.unread > 0 && (
-              <span className="text-sm tabular-nums">
+              <span className={`tabular-nums ${isCurrent ? 'text-[#f5bd55]' : 'text-[#8a5a00]'}`}>
                 {user.unread}
                 <span className="sr-only"> unread</span>
               </span>

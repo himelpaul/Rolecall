@@ -4,29 +4,43 @@
 
 @layer base {
   body {
-    @apply bg-white font-sans text-ink antialiased;
+    @apply bg-paper font-sans text-[15px] leading-normal text-ink antialiased;
+  }
+
+  h1,
+  h2 {
+    @apply font-display font-bold tracking-tight;
   }
 
   :focus-visible {
-    @apply outline outline-2 outline-offset-2 outline-ink;
+    @apply outline outline-2 outline-offset-2 outline-accent;
   }
 
   input::placeholder {
-    @apply text-ink-soft;
+    @apply text-muted;
   }
 }
 
 @layer components {
-  .button {
-    @apply rounded bg-ink px-5 py-2.5 font-semibold text-white transition-colors hover:bg-[#33437f] disabled:cursor-default disabled:opacity-60;
+  .card {
+    @apply rounded-card border border-line bg-white p-5 sm:p-6;
   }
 
-  .link {
-    @apply font-medium underline decoration-ink/30 underline-offset-4 transition-colors hover:decoration-ink disabled:opacity-50;
+  /* Rows inside a card, split by hairlines. */
+  .rows {
+    @apply divide-y divide-line overflow-hidden rounded-inner border border-line;
   }
 
   .field {
-    @apply w-full rounded border border-ink/45 bg-white px-3 py-2 focus:border-ink focus:outline focus:outline-1 focus:outline-ink;
+    @apply w-full rounded-xl border border-[#8b9690] bg-white px-3.5 py-2.5 focus:border-ink focus:outline focus:outline-1 focus:outline-ink;
+  }
+
+  .pill {
+    @apply whitespace-nowrap rounded-full border border-line px-3.5 py-1.5 text-sm font-medium text-ink-2 transition-colors hover:border-ink-2 disabled:opacity-50 disabled:hover:border-line;
+  }
+
+  .pill-on {
+    @apply border-ink bg-ink text-paper hover:border-ink;
   }
 }
 

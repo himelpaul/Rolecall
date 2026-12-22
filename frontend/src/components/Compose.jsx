@@ -1,6 +1,5 @@
 import { useState } from 'react'
 import { listOf } from '../lib/roles'
-import RoleMark from './RoleMark'
 
 export default function Compose({ roles, users, onSend }) {
   const [title, setTitle] = useState('')
@@ -34,12 +33,12 @@ export default function Compose({ roles, users, onSend }) {
   }
 
   return (
-    <form onSubmit={submit} aria-labelledby="compose">
-      <h2 id="compose" className="text-xl font-bold">
+    <form onSubmit={submit} aria-labelledby="compose" className="card">
+      <h2 id="compose" className="text-lg">
         New notice
       </h2>
 
-      <label htmlFor="title" className="mt-5 block font-medium">
+      <label htmlFor="title" className="mt-5 block text-sm font-medium">
         Title
       </label>
       <input
@@ -54,7 +53,7 @@ export default function Compose({ roles, users, onSend }) {
         onChange={(event) => setTitle(event.target.value)}
       />
 
-      <label htmlFor="message" className="mt-4 block font-medium">
+      <label htmlFor="message" className="mt-4 block text-sm font-medium">
         Message
       </label>
       <textarea
@@ -68,39 +67,45 @@ export default function Compose({ roles, users, onSend }) {
       />
 
       <fieldset className="mt-4">
-        <legend className="font-medium">Send to</legend>
-        <div className="mt-1.5 grid grid-cols-2 gap-x-6 sm:grid-cols-3">
+        <legend className="text-sm font-medium">Send to</legend>
+        <div className="mt-2 flex flex-wrap gap-2">
           <Choice checked={toEveryone} onChange={() => setPicked([])}>
             Everyone
           </Choice>
           {roles.map((role) => (
             <Choice key={role.id} checked={picked.includes(role.id)} onChange={() => toggle(role.id)}>
               {role.name}
-              <RoleMark role={role} />
             </Choice>
           ))}
         </div>
       </fieldset>
 
-      <button className="button mt-5" disabled={state === 'sending' || receivers.length === 0}>
+      <button
+        className="mt-6 w-full rounded-inner bg-ink py-3 font-semibold text-paper transition-colors hover:bg-ink-2 disabled:opacity-60"
+        disabled={state === 'sending' || receivers.length === 0}
+      >
         {state === 'sending' ? 'Sending' : `Send to ${count}`}
       </button>
-      <p role="status" className="mt-3 min-h-6">
-        {state === 'sent' && `Sent to ${reached}.`}
-        {state === 'failed' && (
-          <span className="font-medium text-[#a3201b]">
-            Not sent. Check that the server is running, then send it again.
-          </span>
+      <div role="status">
+        {state === 'sent' && (
+          <p className="mt-3 rounded-inner bg-good-soft px-4 py-3 text-sm text-good">Sent to {reached}.</p>
         )}
-      </p>
+        {state === 'failed' && (
+          <p className="mt-3 rounded-inner bg-alarm-soft px-4 py-3 text-sm text-alarm">
+            Not sent. Check that the server is running, then send it again.
+          </p>
+        )}
+      </div>
     </form>
   )
 }
 
 function Choice({ checked, onChange, children }) {
   return (
-    <label className="flex cursor-pointer items-center gap-2 py-1.5">
-      <input type="checkbox" className="h-4 w-4 accent-ink" checked={checked} onChange={onChange} />
+    <label
+      className={`pill cursor-pointer has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-accent ${checked ? 'pill-on' : ''}`}
+    >
+      <input type="checkbox" className="sr-only" checked={checked} onChange={onChange} />
       {children}
     </label>
   )
