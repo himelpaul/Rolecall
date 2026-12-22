@@ -1,224 +1,164 @@
 """
-main.py — FastAPI application entry-point.
+Rolecall API.
 
-Responsibilities:
-  - Configure CORS for the Vite dev server
-  - Auto-create DB tables and seed roles/users on startup
-  - Manage WebSocket connections (one per user)
-  - Expose REST endpoints for users, roles, and notifications
+There is no login. The caller says who they are with an X-User-Id header, and
+the server checks that person's role on every request. That is enough for a
+demo with a "view as" switcher. It is not authentication.
 """
 
-from typing import Dict, List
+from contextlib import asynccontextmanager
+from pathlib import Path
+from typing import Annotated
 
-from fastapi import FastAPI, Depends, WebSocket, WebSocketDisconnect, HTTPException
-from fastapi.middleware.cors import CORSMiddleware
+from fastapi import BackgroundTasks, Depends, FastAPI, Header, HTTPException, WebSocket, WebSocketDisconnect
+from fastapi.staticfiles import StaticFiles
 from sqlalchemy.orm import Session
 
-import models
-import crud
-import schemas
-from database import engine, get_db
-from seed import seed  # idempotent seed function
-
-# ---------------------------------------------------------------------------
-# 1. Auto-create all tables on startup (idempotent — safe to run every time)
-# ---------------------------------------------------------------------------
-models.Base.metadata.create_all(bind=engine)
-
-# ---------------------------------------------------------------------------
-# 2. Seed the database with default roles and users (skips if already seeded)
-# ---------------------------------------------------------------------------
-seed()
-
-# ---------------------------------------------------------------------------
-# 3. FastAPI application
-# ---------------------------------------------------------------------------
-app = FastAPI(
-    title="Rolecall Notification API",
-    version="1.0.0",
-    description="Real-time, role-based notification system with WebSocket push delivery.",
+import notifications as store
+from database import Base, SessionLocal, engine, get_db
+from live import hub
+from models import Recipient, User
+from schemas import (
+    InboxItem,
+    NotificationBase,
+    NotificationCreate,
+    ReadUpdate,
+    RoleOut,
+    SentItem,
+    UserOut,
+    UserWithUnread,
 )
-
-# CORS — allow the Vite dev server to talk to this API
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=["http://localhost:5173"],  # Vite default port
-    allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
-)
+from seed import seed
 
 
-# ---------------------------------------------------------------------------
-# 4. WebSocket connection manager
-# ---------------------------------------------------------------------------
-
-class ConnectionManager:
-    """
-    Maintains one active WebSocket per user_id.
-    When a user switches accounts in the UI, the old socket is closed and a
-    new one is opened for the new user_id — so each user always has at most
-    one live connection.
-    """
-
-    def __init__(self):
-        # Maps user_id → active WebSocket instance
-        self.active: Dict[int, WebSocket] = {}
-
-    async def connect(self, user_id: int, ws: WebSocket) -> None:
-        await ws.accept()
-        self.active[user_id] = ws
-
-    def disconnect(self, user_id: int) -> None:
-        self.active.pop(user_id, None)
-
-    async def send_to_user(self, user_id: int, payload: dict) -> None:
-        """Push a JSON payload to a specific user's socket (if connected)."""
-        ws = self.active.get(user_id)
-        if ws:
-            try:
-                await ws.send_json(payload)
-            except Exception:
-                # Socket died without a clean close — remove silently
-                self.disconnect(user_id)
+@asynccontextmanager
+async def lifespan(_: FastAPI):
+    Base.metadata.create_all(engine)
+    with SessionLocal() as db:
+        seed(db)
+    yield
 
 
-manager = ConnectionManager()
+app = FastAPI(title="Rolecall API", version="2.0.0", lifespan=lifespan)
+
+Db = Annotated[Session, Depends(get_db)]
 
 
-# ---------------------------------------------------------------------------
-# 5. Helper: serialize a NotificationRecipient row into the API response shape
-# ---------------------------------------------------------------------------
-
-def _serialize_recipient(r) -> dict:
-    """Convert a NotificationRecipient ORM row to a JSON-serialisable dict."""
-    return {
-        "id":           r.notification.id,
-        "title":        r.notification.title,
-        "message":      r.notification.message,
-        "created_at":   r.notification.created_at.isoformat(),
-        "target":       r.notification.target,
-        "recipient_id": r.id,       # NotificationRecipient PK — used for mark-read calls
-        "is_read":      r.is_read,
-    }
+def current_user(db: Db, x_user_id: Annotated[int, Header()]) -> User:
+    user = db.get(User, x_user_id)
+    if user is None:
+        raise HTTPException(401, "No such person.")
+    return user
 
 
-# ---------------------------------------------------------------------------
-# 6. REST endpoints
-# ---------------------------------------------------------------------------
-
-@app.get("/", tags=["Health"])
-def read_root():
-    """Root endpoint to check if API is running."""
-    return {"message": "Welcome to Rolecall API. Please visit /docs for API documentation.", "status": "running"}
-
-@app.get("/users", response_model=List[schemas.UserOut], tags=["Users"])
-def get_users(db: Session = Depends(get_db)):
-    """Return all seeded users with their role information."""
-    return crud.get_users(db)
+def admin(user: Annotated[User, Depends(current_user)]) -> User:
+    if user.role.name != "Admin":
+        raise HTTPException(403, "Only admins can do this.")
+    return user
 
 
-@app.get("/roles", response_model=List[schemas.RoleOut], tags=["Roles"])
-def get_roles(db: Session = Depends(get_db)):
-    """Return all available roles."""
-    return crud.get_roles(db)
+CurrentUser = Annotated[User, Depends(current_user)]
+Admin = Annotated[User, Depends(admin)]
 
 
-@app.post("/notifications", response_model=schemas.NotificationOut, tags=["Notifications"])
-async def create_notification(
-    data: schemas.NotificationCreate,
-    db: Session = Depends(get_db),
-):
-    """
-    Create a notification and dispatch it to the appropriate recipients.
-
-    - target='all'   → every user receives it
-    - target='roles' → only users whose role_id is in role_ids receive it
-
-    After committing to DB, each connected recipient gets an instant
-    WebSocket push so their UI updates without polling.
-    """
-    notif, recipients = crud.create_notification(db, data)
-
-    # Real-time push to each connected recipient via WebSocket
-    for r in recipients:
-        payload = {
-            "id":           notif.id,
-            "title":        notif.title,
-            "message":      notif.message,
-            "created_at":   notif.created_at.isoformat(),
-            "target":       notif.target,
-            "recipient_id": r.id,
-            "is_read":      False,
-        }
-        await manager.send_to_user(r.user_id, payload)
-
-    # Return the notification info (using the first recipient's id for the response)
-    first = recipients[0] if recipients else None
-    return {
-        "id":           notif.id,
-        "title":        notif.title,
-        "message":      notif.message,
-        "created_at":   notif.created_at,
-        "target":       notif.target,
-        "recipient_id": first.id if first else 0,
-        "is_read":      False,
-    }
+def inbox_item(copy: Recipient) -> InboxItem:
+    base = NotificationBase.model_validate(copy.notification)
+    return InboxItem(
+        **base.model_dump(), sender=copy.notification.sender.name, read_at=copy.read_at
+    )
 
 
-@app.get(
-    "/notifications/{user_id}",
-    response_model=List[schemas.NotificationOut],
-    tags=["Notifications"],
-)
-def get_notifications(user_id: int, db: Session = Depends(get_db)):
-    """Return all notifications for a given user, newest first."""
-    rows = crud.get_notifications_for_user(db, user_id)
-    return [_serialize_recipient(r) for r in rows]
+@app.get("/api/health")
+def health():
+    return {"status": "ok"}
 
 
-@app.patch(
-    "/notifications/read/{recipient_id}",
-    response_model=schemas.NotificationOut,
-    tags=["Notifications"],
-)
-def mark_read(recipient_id: int, db: Session = Depends(get_db)):
-    """Mark a specific notification as read for a user."""
-    r = crud.mark_read(db, recipient_id)
-    if not r:
-        raise HTTPException(status_code=404, detail="Recipient row not found")
-    return _serialize_recipient(r)
+@app.get("/api/users")
+def list_users(db: Db) -> list[UserWithUnread]:
+    return [
+        UserWithUnread(**UserOut.model_validate(user).model_dump(), unread=unread)
+        for user, unread in store.users_with_unread(db)
+    ]
 
 
-@app.patch(
-    "/notifications/unread/{recipient_id}",
-    response_model=schemas.NotificationOut,
-    tags=["Notifications"],
-)
-def mark_unread(recipient_id: int, db: Session = Depends(get_db)):
-    """Mark a specific notification as unread for a user."""
-    r = crud.mark_unread(db, recipient_id)
-    if not r:
-        raise HTTPException(status_code=404, detail="Recipient row not found")
-    return _serialize_recipient(r)
+@app.get("/api/roles")
+def list_roles(db: Db) -> list[RoleOut]:
+    return store.roles(db)
 
 
-# ---------------------------------------------------------------------------
-# 7. WebSocket endpoint — one per user
-# ---------------------------------------------------------------------------
+@app.get("/api/notifications")
+def my_inbox(db: Db, user: CurrentUser) -> list[InboxItem]:
+    return [inbox_item(copy) for copy in store.inbox(db, user.id)]
+
+
+@app.get("/api/notifications/sent")
+def list_sent(db: Db, _: Admin) -> list[SentItem]:
+    return store.sent(db)
+
+
+@app.post("/api/notifications", status_code=201)
+def send_notification(
+    data: NotificationCreate, db: Db, sender: Admin, background: BackgroundTasks
+) -> SentItem:
+    """Store it, then push it to everyone it reaches and to every admin's sent list."""
+    try:
+        notification = store.create(db, sender, data)
+    except store.UnknownRole as error:
+        raise HTTPException(422, str(error)) from error
+
+    result = SentItem.model_validate(notification)
+    for copy in notification.recipients:
+        event = {"type": "notification", "data": inbox_item(copy).model_dump(mode="json")}
+        background.add_task(hub.send, [copy.user_id], event)
+    background.add_task(
+        hub.send, store.admin_ids(db), {"type": "sent", "data": result.model_dump(mode="json")}
+    )
+    return result
+
+
+@app.patch("/api/notifications/{notification_id}")
+def mark(
+    notification_id: int, change: ReadUpdate, db: Db, user: CurrentUser, background: BackgroundTasks
+) -> InboxItem:
+    copy = store.set_read(db, user.id, notification_id, change.is_read)
+    if copy is None:
+        raise HTTPException(404, "That notification was not sent to you.")
+    announce_reads(db, user.id, background)
+    return inbox_item(copy)
+
+
+@app.post("/api/notifications/read-all", status_code=204)
+def mark_all(db: Db, user: CurrentUser, background: BackgroundTasks) -> None:
+    store.read_all(db, user.id)
+    announce_reads(db, user.id, background)
+
+
+def announce_reads(db: Session, reader_id: int, background: BackgroundTasks) -> None:
+    """Tell admins, and the reader's own other tabs, to refresh what they show."""
+    background.add_task(hub.send, {reader_id, *store.admin_ids(db)}, {"type": "reads"})
+
 
 @app.websocket("/ws/{user_id}")
-async def websocket_endpoint(websocket: WebSocket, user_id: int):
-    """
-    Persistent WebSocket connection for a user.
-    The server only pushes messages; the client never needs to send data.
-    We still receive (and discard) any incoming frames to keep the connection alive.
-    """
-    await manager.connect(user_id, websocket)
+async def live_updates(socket: WebSocket, user_id: int):
+    """Server to client only. Whatever the client sends is ignored."""
+    await socket.accept()
+    with SessionLocal() as db:
+        known = db.get(User, user_id) is not None
+    if not known:
+        await socket.close(code=1008, reason="No such person.")
+        return
+
+    hub.add(user_id, socket)
     try:
         while True:
-            # Block until the client sends something (we just discard it).
-            # This keeps the coroutine alive so the connection stays open.
-            await websocket.receive_text()
+            await socket.receive_text()
     except WebSocketDisconnect:
-        manager.disconnect(user_id)
+        pass
+    finally:
+        hub.remove(user_id, socket)
+
+
+# After `npm run build`, this one server also serves the interface.
+dist = Path(__file__).parent.parent / "frontend" / "dist"
+if dist.is_dir():
+    app.mount("/", StaticFiles(directory=dist, html=True), name="frontend")

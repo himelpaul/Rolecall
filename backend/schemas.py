@@ -1,81 +1,81 @@
-"""
-schemas.py — Pydantic models for request validation and response serialisation.
+"""Request and response shapes."""
 
-Pydantic v2 is used (FastAPI ≥ 0.100 requires it).
-The `model_config = {"from_attributes": True}` setting allows ORM objects to
-be passed directly to these schemas without converting to dicts first.
-"""
+from datetime import datetime, timezone
+from typing import Annotated, Literal
 
-from datetime import datetime
-from typing import List
-from pydantic import BaseModel, field_validator
+from pydantic import AfterValidator, BaseModel, ConfigDict, StringConstraints, model_validator
 
 
-# ---------------------------------------------------------------------------
-# Role schemas
-# ---------------------------------------------------------------------------
+def as_utc(value: datetime) -> datetime:
+    """Always send an offset, so a browser never reads UTC as its local time."""
+    return value.replace(tzinfo=timezone.utc) if value.tzinfo is None else value
 
-class RoleOut(BaseModel):
-    """Outbound role representation (id + name only)."""
-    id:   int
+
+UtcTime = Annotated[datetime, AfterValidator(as_utc)]
+Title = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=120)]
+Message = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=2000)]
+
+
+class Out(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+
+class RoleOut(Out):
+    id: int
     name: str
 
-    model_config = {"from_attributes": True}
 
-
-# ---------------------------------------------------------------------------
-# User schemas
-# ---------------------------------------------------------------------------
-
-class UserOut(BaseModel):
-    """Outbound user representation including the nested role."""
-    id:   int
+class UserOut(Out):
+    id: int
     name: str
     role: RoleOut
 
-    model_config = {"from_attributes": True}
 
+class UserWithUnread(UserOut):
+    unread: int
 
-# ---------------------------------------------------------------------------
-# Notification schemas
-# ---------------------------------------------------------------------------
 
 class NotificationCreate(BaseModel):
-    """
-    Inbound payload for creating a notification.
+    title: Title
+    message: Message
+    target: Literal["all", "roles"]
+    role_ids: list[int] = []
 
-    Fields:
-      title    — Short headline for the notification.
-      message  — Full body text.
-      target   — "all" to broadcast; "roles" to target specific roles.
-      role_ids — List of role IDs when target == "roles" (empty for 'all').
-    """
-    title:    str
-    message:  str
-    target:   str        # "all" | "roles"
-    role_ids: List[int] = []
-
-    @field_validator("target")
-    @classmethod
-    def validate_target(cls, v: str) -> str:
-        """Ensure target is one of the accepted values."""
-        if v not in {"all", "roles"}:
-            raise ValueError("target must be 'all' or 'roles'")
-        return v
+    @model_validator(mode="after")
+    def roles_match_target(self):
+        if self.target == "roles" and not self.role_ids:
+            raise ValueError("Pick at least one role, or send to everyone.")
+        if self.target == "all":
+            self.role_ids = []
+        return self
 
 
-class NotificationOut(BaseModel):
-    """
-    Outbound notification representation.
-    'recipient_id' is the NotificationRecipient PK — used by the frontend
-    to call the mark-read / mark-unread endpoints.
-    """
-    id:           int
-    title:        str
-    message:      str
-    created_at:   datetime
-    target:       str
-    recipient_id: int    # NotificationRecipient.id for this (user, notification) pair
-    is_read:      bool
+class NotificationBase(Out):
+    id: int
+    title: str
+    message: str
+    target: Literal["all", "roles"]
+    roles: list[RoleOut]
+    created_at: UtcTime
 
-    model_config = {"from_attributes": True}
+
+class InboxItem(NotificationBase):
+    """A notification as one recipient sees it."""
+
+    sender: str
+    read_at: UtcTime | None
+
+
+class ReceiptOut(Out):
+    user: UserOut
+    read_at: UtcTime | None
+
+
+class SentItem(NotificationBase):
+    """A notification as admins see it, with who has read it."""
+
+    recipients: list[ReceiptOut]
+
+
+class ReadUpdate(BaseModel):
+    is_read: bool

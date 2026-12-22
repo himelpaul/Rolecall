@@ -1,72 +1,73 @@
 """
-models.py — SQLAlchemy ORM models.
+Tables.
 
-Entity relationship:
-  Role 1──* User 1──* NotificationRecipient *──1 Notification
+    Role 1--* User 1--* Recipient *--1 Notification *--* Role
 
-Each Notification can target "all" users or a subset filtered by role.
-The NotificationRecipient join table stores per-user read state so that
-marking a notification read for Alice does not affect Bob's read state.
+A notification is stored once. Each person it reaches gets a Recipient row,
+which holds when that person read it.
 """
 
-from datetime import datetime
-from sqlalchemy import Column, Integer, String, Text, Boolean, DateTime, ForeignKey
-from sqlalchemy.orm import relationship
+from datetime import datetime, timezone
+
+from sqlalchemy import Column, DateTime, ForeignKey, String, Table, Text, UniqueConstraint
+from sqlalchemy.orm import Mapped, mapped_column, relationship
+
 from database import Base
 
 
+def now() -> datetime:
+    return datetime.now(timezone.utc)
+
+
+notification_roles = Table(
+    "notification_roles",
+    Base.metadata,
+    Column("notification_id", ForeignKey("notifications.id"), primary_key=True),
+    Column("role_id", ForeignKey("roles.id"), primary_key=True),
+)
+
+
 class Role(Base):
-    """Represents a user role (Admin, Manager, Editor, Viewer, Support)."""
     __tablename__ = "roles"
 
-    id   = Column(Integer, primary_key=True, index=True)
-    name = Column(String(50), unique=True, nullable=False)
-
-    # One role → many users
-    users = relationship("User", back_populates="role")
+    id: Mapped[int] = mapped_column(primary_key=True)
+    name: Mapped[str] = mapped_column(String(50), unique=True)
 
 
 class User(Base):
-    """A pre-seeded application user assigned to exactly one role."""
     __tablename__ = "users"
 
-    id      = Column(Integer, primary_key=True, index=True)
-    name    = Column(String(100), nullable=False)
-    role_id = Column(Integer, ForeignKey("roles.id"), nullable=False)
+    id: Mapped[int] = mapped_column(primary_key=True)
+    name: Mapped[str] = mapped_column(String(100))
+    role_id: Mapped[int] = mapped_column(ForeignKey("roles.id"), index=True)
 
-    role       = relationship("Role", back_populates="users")
-    recipients = relationship("NotificationRecipient", back_populates="user")
+    role: Mapped[Role] = relationship()
 
 
 class Notification(Base):
-    """
-    A notification message dispatched by an Admin.
-    'target' is either 'all' (broadcast) or 'roles' (filtered by role_ids).
-    """
     __tablename__ = "notifications"
 
-    id         = Column(Integer, primary_key=True, index=True)
-    title      = Column(String(200), nullable=False)
-    message    = Column(Text, nullable=False)
-    created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
-    # "all" → sent to everyone; "roles" → sent to users matching selected roles
-    target     = Column(String(20), nullable=False)
+    id: Mapped[int] = mapped_column(primary_key=True)
+    title: Mapped[str] = mapped_column(String(120))
+    message: Mapped[str] = mapped_column(Text)
+    target: Mapped[str] = mapped_column(String(10))  # "all" or "roles"
+    sender_id: Mapped[int] = mapped_column(ForeignKey("users.id"))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
 
-    recipients = relationship("NotificationRecipient", back_populates="notification")
+    sender: Mapped[User] = relationship()
+    # The roles picked by the sender. Empty when target is "all".
+    roles: Mapped[list[Role]] = relationship(secondary=notification_roles, order_by=Role.id)
+    recipients: Mapped[list["Recipient"]] = relationship(back_populates="notification")
 
 
-class NotificationRecipient(Base):
-    """
-    Join table between Notification and User.
-    Stores per-user delivery + read state for each notification.
-    One row = one (notification, user) pair.
-    """
+class Recipient(Base):
     __tablename__ = "notification_recipients"
+    __table_args__ = (UniqueConstraint("user_id", "notification_id"),)
 
-    id              = Column(Integer, primary_key=True, index=True)
-    notification_id = Column(Integer, ForeignKey("notifications.id"), nullable=False)
-    user_id         = Column(Integer, ForeignKey("users.id"), nullable=False)
-    is_read         = Column(Boolean, default=False, nullable=False)
+    id: Mapped[int] = mapped_column(primary_key=True)
+    notification_id: Mapped[int] = mapped_column(ForeignKey("notifications.id"), index=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"))
+    read_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), default=None)
 
-    notification = relationship("Notification", back_populates="recipients")
-    user         = relationship("User", back_populates="recipients")
+    notification: Mapped[Notification] = relationship(back_populates="recipients")
+    user: Mapped[User] = relationship()

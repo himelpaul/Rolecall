@@ -1,39 +1,38 @@
-"""
-database.py — SQLAlchemy engine and session factory.
-
-Reads DATABASE_URL from the environment (via .env) to connect to PostgreSQL.
-"""
+"""Database engine and session, configured by DATABASE_URL in backend/.env."""
 
 import os
+
 from dotenv import load_dotenv
 from sqlalchemy import create_engine
-from sqlalchemy.orm import sessionmaker, declarative_base
+from sqlalchemy.orm import DeclarativeBase, sessionmaker
 
-# Load environment variables from the .env file in the same directory
 load_dotenv()
 
-# Require PostgreSQL connection string
-DATABASE_URL: str = os.getenv(
-    "DATABASE_URL",
-    "postgresql://postgres:postgres@localhost:5432/notifications_db",
+
+def driver_url(url: str) -> str:
+    """Name the psycopg2 driver explicitly.
+
+    Hosts hand out postgres:// or postgresql:// URLs, and SQLAlchemy's default
+    driver for those changed between 2.0 and 2.1.
+    """
+    for prefix in ("postgres://", "postgresql://"):
+        if url.startswith(prefix):
+            return "postgresql+psycopg2://" + url[len(prefix):]
+    return url
+
+
+DATABASE_URL = driver_url(
+    os.getenv("DATABASE_URL", "postgresql://postgres:postgres@localhost:5432/rolecall")
 )
 
-engine = create_engine(DATABASE_URL)
+engine = create_engine(DATABASE_URL, pool_pre_ping=True)
+SessionLocal = sessionmaker(bind=engine, autoflush=False)
 
-# Each request gets its own short-lived session
-SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
 
-# Shared declarative base — all ORM models inherit from this
-Base = declarative_base()
+class Base(DeclarativeBase):
+    pass
 
 
 def get_db():
-    """
-    FastAPI dependency that yields a database session.
-    Guarantees the session is closed after the request, even if an error occurs.
-    """
-    db = SessionLocal()
-    try:
+    with SessionLocal() as db:
         yield db
-    finally:
-        db.close()
